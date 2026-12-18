@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mistbridge — Duel of the Nine Bridges</title>
+<style>
+  :root{
+    --ink:#f3ead8; --dim:#b9c4c9; --gold:#e8b84b; --jade:#3fae8a; --verm:#e4573d;
+    --indigo:#4a7fc9; --panel:rgba(10,24,32,.82); --line:rgba(232,184,75,.45);
+  }
+  *{box-sizing:border-box; margin:0; padding:0; user-select:none; -webkit-user-select:none}
+  html,body{height:100%; overflow:hidden; background:#0a1a24; color:var(--ink);
+    font-family:Georgia,'Times New Roman',serif}
+  #rain{position:fixed; inset:0; width:100%; height:100%}
+  #scene{position:fixed; inset:0; pointer-events:none}
+  #app{position:relative; z-index:2; height:100%; display:flex; flex-direction:column}
+  button{font-family:inherit; cursor:pointer}
+  .hidden{display:none !important}
+
+  /* ---------- top / bottom bars ---------- */
+  .bar{display:flex; align-items:center; gap:18px; padding:10px 22px;
+    background:linear-gradient(180deg,rgba(6,18,26,.92),rgba(6,18,26,.55) 80%,transparent)}
+  .bar.bottom{background:linear-gradient(0deg,rgba(6,18,26,.94),rgba(6,18,26,.55) 80%,transparent);
+    padding-top:4px}
+  .who{display:flex; align-items:center; gap:12px; min-width:250px}
+  .portrait{width:52px; height:52px; border-radius:50%; border:2px solid var(--line);
+    display:flex; align-items:center; justify-content:center; font-size:26px;
+    background:radial-gradient(circle at 35% 30%,#2c5a6b,#102a38 70%); box-shadow:0 0 18px rgba(232,184,75,.25)}
+  .who .name{font-size:19px; letter-spacing:.06em}
+  .who .role{font-size:12px; color:var(--dim); letter-spacing:.14em; text-transform:uppercase}
+  .life{font-size:15px; margin-top:2px}
+  .life b{color:#ff8f7a; font-size:19px}
+  .shield{color:#9fd8c9}
+  .qi{display:flex; gap:5px; align-items:center}
+  .qi .pip{width:17px; height:17px; border-radius:50% 50% 50% 4px; transform:rotate(45deg);
+    border:1.5px solid rgba(159,216,201,.7); background:transparent}
+  .qi .pip.on{background:radial-gradient(circle at 40% 35%,#d8fff2,#3fae8a 75%);
+    box-shadow:0 0 10px rgba(63,174,138,.8)}
+  .qi .lbl{font-size:12px; letter-spacing:.16em; color:var(--dim); text-transform:uppercase; margin-right:4px}
+  .deckinfo{font-size:13px; color:var(--dim); letter-spacing:.08em}
+  .spacer{flex:1}
+  #turnBanner{font-size:15px; letter-spacing:.22em; text-transform:uppercase; color:var(--gold);
+    text-shadow:0 0 14px rgba(232,184,75,.5)}
+  .iconbtn{background:rgba(10,24,32,.8); color:var(--ink); border:1px solid var(--line);
+    border-radius:8px; padding:7px 13px; font-size:14px}
+  .iconbtn:hover{border-color:var(--gold); color:var(--gold)}
+  #endTurn{background:linear-gradient(180deg,#c98a2d,#9c6414); color:#fff7e0; border:1px solid #f0cd7e;
+    border-radius:10px; padding:12px 26px; font-size:17px; letter-spacing:.12em;
+    box-shadow:0 4px 18px rgba(201,138,45,.45)}
+  #endTurn:hover:not(:disabled){filter:brightness(1.15)}
+  #endTurn:disabled{opacity:.45; cursor:default}
+  .targetable-hero{outline:3px solid var(--verm); outline-offset:4px; border-radius:14px; cursor:pointer;
+    animation:pulse 1s infinite alternate}
+  @keyframes pulse{from{box-shadow:0 0 6px rgba(228,87,61,.4)} to{box-shadow:0 0 26px rgba(228,87,61,.95)}}
+
+  /* ---------- board ---------- */
+  #board{flex:1; display:flex; flex-direction:column; justify-content:center; gap:8px; padding:0 30px}
+  .row{display:flex; justify-content:center; align-items:center; gap:16px; min-height:158px}
+  .rowlabel{writing-mode:vertical-rl; font-size:11px; letter-spacing:.3em; color:rgba(185,196,201,.75);
+    text-transform:uppercase}
+  .slot{width:118px; height:158px; border:1.5px dashed rgba(185,196,201,.28); border-radius:14px;
+    display:flex; align-items:center; justify-content:center; color:rgba(185,196,201,.35); font-size:24px}
+  #bridge{height:34px; display:flex; align-items:center; justify-content:center; gap:14px;
+    color:rgba(232,184,75,.85); font-size:13px; letter-spacing:.34em; text-transform:uppercase}
+  #bridge .rule{flex:1; height:1px; background:linear-gradient(90deg,transparent,var(--line),transparent)}
+  #log{min-height:26px; text-align:center; font-size:16.5px; font-style:italic; color:#ffe9b8;
+    text-shadow:0 1px 8px #000}
+
+  /* ---------- cards ---------- */
+  .card{position:relative; width:118px; height:158px; border-radius:13px; flex:none;
+    border:2px solid rgba(243,234,216,.85); color:#1d2733; overflow:hidden;
+    box-shadow:0 8px 22px rgba(0,0,0,.55); transition:transform .18s, box-shadow .18s, outline-color .15s;
+    background:#f3ead8}
+  .card .art{position:absolute; inset:0}
+  .card .veil{position:absolute; inset:0; background:linear-gradient(180deg,transparent 42%,rgba(8,20,28,.88) 78%)}
+  .card .cost{position:absolute; top:6px; left:6px; width:27px; height:27px; border-radius:50% 50% 50% 5px;
+    transform:rotate(45deg); background:radial-gradient(circle at 40% 35%,#d8fff2,#2f8a6c 78%);
+    border:1.5px solid #eafff6; display:flex; align-items:center; justify-content:center; z-index:3}
+  .card .cost span{transform:rotate(-45deg); font-weight:bold; font-size:15px; color:#07382a}
+  .card .suit{position:absolute; top:7px; right:9px; font-size:19px; z-index:3; text-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .card .cname{position:absolute; left:8px; right:8px; bottom:44px; z-index:3; color:#fff6df;
+    font-size:14.5px; line-height:1.12; text-shadow:0 1px 5px #000}
+  .card .ctext{position:absolute; left:8px; right:8px; bottom:24px; z-index:3; color:#cfe0e4;
+    font-size:10.5px; line-height:1.25; font-style:italic}
+  .card .stats{position:absolute; left:8px; right:8px; bottom:5px; z-index:3; display:flex;
+    justify-content:space-between; font-weight:bold; font-size:16px}
+  .card .atk{color:#ffd27a; text-shadow:0 1px 4px #000}
+  .card .hp{color:#ff9d8a; text-shadow:0 1px 4px #000}
+  .card .hp.hurt{color:#ff5a3c}
+  .card.guard{border-color:var(--gold); box-shadow:0 0 0 2px rgba(232,184,75,.55),0 8px 22px rgba(0,0,0,.55)}
+  .card.guard::after{content:"GUARD"; position:absolute; top:38px; right:-24px; transform:rotate(38deg);
+    background:var(--gold); color:#3a2703; font-size:9px; font-weight:bold; letter-spacing:.18em;
+    padding:2px 26px; z-index:4}
+  .card.sleeping{filter:saturate(.45) brightness(.82)}
+  .card.ready{outline:3px solid rgba(120,255,190,.85); outline-offset:2px; cursor:pointer}
+  .card.selected{outline:3px solid var(--gold); outline-offset:3px; transform:translateY(-14px) scale(1.06)}
+  .card.targetable{outline:3px solid var(--verm); outline-offset:2px; cursor:pointer;
+    animation:pulse 1s infinite alternate}
+  .card.unaffordable{filter:grayscale(.75) brightness(.7)}
+  .card.shake{animation:shake .32s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .card.hit{animation:hit .4s}
+  @keyframes hit{0%{filter:brightness(2.2) saturate(.2)}100%{filter:none}}
+  .card.dying{transition:all .55s; opacity:0; transform:translateY(26px) rotate(7deg) scale(.85)}
+  .floatnum{position:fixed; z-index:40; font-size:30px; font-weight:bold; pointer-events:none;
+    text-shadow:0 2px 8px #000; animation:floatup 1.15s ease-out forwards}
+  @keyframes floatup{from{opacity:1; transform:translateY(0)} to{opacity:0; transform:translateY(-64px)}}
+
+  /* ---------- hand ---------- */
+  #hand{display:flex; justify-content:center; align-items:flex-end; gap:10px; min-height:172px; padding:0 16px}
+  #hand .card{width:128px; height:172px; cursor:pointer}
+  #hand .card:hover{transform:translateY(-20px) scale(1.07); z-index:5}
+  #hand .card.selected{transform:translateY(-26px) scale(1.09)}
+  #hand .key{position:absolute; bottom:-2px; left:50%; transform:translateX(-50%); z-index:6;
+    background:rgba(6,18,26,.9); color:var(--gold); border:1px solid var(--line); border-radius:5px;
+    font-size:10px; padding:0 6px}
+  .enemyhand{display:flex; gap:5px}
+  .cardback{width:34px; height:48px; border-radius:6px; border:1.5px solid rgba(232,184,75,.7);
+    background:repeating-linear-gradient(45deg,#17384a 0 5px,#0f2a3a 5px 10px);
+    display:flex; align-items:center; justify-content:center; color:var(--gold); font-size:15px}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; text-align:center; padding:30px;
+    background:radial-gradient(ellipse at 50% 38%,rgba(10,30,42,.55),rgba(4,12,18,.9) 78%)}
+  .kicker{letter-spacing:.5em; text-transform:uppercase; font-size:13px; color:var(--gold); margin-bottom:14px}
+  h1{font-size:84px; letter-spacing:.14em; font-weight:normal; color:#fff6df;
+    text-shadow:0 0 42px rgba(232,184,75,.45),0 4px 18px #000}
+  h1 .thin{color:var(--jade)}
+  .subtitle{font-size:21px; font-style:italic; color:var(--dim); margin:12px 0 26px}
+  .story{max-width:640px; font-size:16.5px; line-height:1.65; color:#e6ddc8; margin-bottom:28px}
+  .rivals{display:flex; gap:16px; margin-bottom:26px}
+  .rival{background:var(--panel); border:1.5px solid var(--line); border-radius:16px; color:var(--ink);
+    padding:18px 22px; width:216px; text-align:center; transition:all .15s}
+  .rival:hover{border-color:var(--gold); transform:translateY(-4px); box-shadow:0 12px 30px rgba(0,0,0,.5)}
+  .rival .face{font-size:40px; margin-bottom:8px}
+  .rival .rname{font-size:19px; letter-spacing:.05em}
+  .rival .rdesc{font-size:13px; color:var(--dim); line-height:1.5; margin-top:7px; font-style:italic}
+  .rival .rdiff{margin-top:10px; font-size:12px; letter-spacing:.24em; color:var(--gold); text-transform:uppercase}
+  .bigbtn{background:linear-gradient(180deg,#c98a2d,#9c6414); color:#fff7e0; border:1px solid #f0cd7e;
+    border-radius:12px; padding:15px 44px; font-size:20px; letter-spacing:.14em;
+    box-shadow:0 6px 24px rgba(201,138,45,.5)}
+  .bigbtn:hover{filter:brightness(1.15)}
+  .howto{max-width:780px; background:var(--panel); border:1px solid var(--line); border-radius:16px;
+    padding:24px 32px; text-align:left; font-size:15.5px; line-height:1.75}
+  .howto b{color:var(--gold)}
+  .suitrow{display:flex; gap:26px; justify-content:center; margin:4px 0 22px; font-size:15px}
+  .endstats{display:flex; gap:44px; margin:22px 0 30px}
+  .endstats .num{font-size:40px; color:var(--gold)}
+  .endstats .cap{font-size:12px; letter-spacing:.26em; text-transform:uppercase; color:var(--dim)}
+  .hint{margin-top:18px; font-size:13px; color:var(--dim); letter-spacing:.06em}
+  kbd{background:rgba(243,234,216,.14); border:1px solid rgba(243,234,216,.4); border-bottom-width:2.5px;
+    border-radius:5px; padding:0 7px; font-family:inherit; font-size:12.5px}
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<canvas id="scene"></canvas>
+
+<div id="app" class="hidden">
+  <div class="bar">
+    <div class="who" id="enemyHero">
+      <div class="portrait" id="enemyFace">⛵</div>
+      <div>
+        <div class="name" id="enemyName">The Ferryman</div>
+        <div class="role" id="enemyRole">Keeper of the First Bridge</div>
+        <div class="life">♥ <b id="enemyLife">20</b> <span class="shield" id="enemyShield"></span></div>
+      </div>
+    </div>
+    <div class="enemyhand" id="enemyHand"></div>
+    <div class="spacer"></div>
+    <div class="deckinfo" id="enemyDeck"></div>
+    <div class="qi" id="enemyQi"></div>
+  </div>
+
+  <div id="board">
+    <div class="row"><div class="rowlabel">Rival's shore</div><div id="enemyRow" style="display:flex;gap:16px"></div></div>
+    <div id="bridge"><div class="rule"></div><span id="bridgeName">✦ The Nine Bridges ✦</span><div class="rule"></div></div>
+    <div class="row"><div class="rowlabel">Your shore</div><div id="playerRow" style="display:flex;gap:16px"></div></div>
+    <div id="log"></div>
+  </div>
+
+  <div id="hand"></div>
+
+  <div class="bar bottom">
+    <div class="who">
+      <div class="portrait">🏮</div>
+      <div>
+        <div class="name">You, the Lantern-Bearer</div>
+        <div class="life">♥ <b id="playerLife">20</b> <span class="shield" id="playerShield"></span></div>
+      </div>
+    </div>
+    <div class="qi" id="playerQi"></div>
+    <div class="deckinfo" id="playerDeck"></div>
+    <div class="spacer"></div>
+    <div id="turnBanner"></div>
+    <button class="iconbtn" id="soundBtn" title="Sound on/off">♪ Sound</button>
+    <button class="iconbtn" id="menuBtn" title="Back to title">☰ Menu</button>
+    <button id="endTurn">End Turn ⏎</button>
+  </div>
+</div>
+
+<div class="overlay" id="titleScreen">
+  <div class="kicker">A card duel on the rain-slick canals</div>
+  <h1>MIST<span class="thin">BRIDGE</span></h1>
+  <div class="subtitle">— Duel of the Nine Bridges —</div>
+  <div class="story">Nine stone bridges cross the canal city, and each is kept by a duellist
+    who will not let a lantern pass unchallenged. Build your shore with bridge-keepers,
+    poets, koi and bells; spend your <b style="color:#9fd8c9">Qi</b> wisely, break the rival's
+    Guard, and bring their heart-light down to nothing before yours gutters out.</div>
+  <div class="suitrow">
+    <span style="color:#3fae8a">❧ Jade — shelter &amp; mending</span>
+    <span style="color:#e4573d">✿ Vermilion — fire &amp; fury</span>
+    <span style="color:#7aa7e0">≈ Indigo — rain &amp; cunning</span>
+    <span style="color:#e8b84b">♔ Gold — bells &amp; Qi</span>
+  </div>
+  <div class="rivals" id="rivals"></div>
+  <button class="iconbtn" id="howBtn" style="font-size:16px;padding:10px 26px">How to play</button>
+  <div class="hint">Mouse to play · <kbd>1</kbd>–<kbd>7</kbd> pick a card · <kbd>Enter</kbd> end turn · <kbd>Esc</kbd> cancel</div>
+</div>
+
+<div class="overlay hidden" id="howScreen">
+  <div class="kicker">How to play</div>
+  <div class="howto">
+    <p>Each turn your <b>Qi</b> refills and grows by one (to 8). Click a card in your hand to
+    summon it to your shore — at most <b>four</b> keepers per shore. A keeper wakes the turn
+    after it arrives, unless it has <b>Swift</b>.</p>
+    <p>Click a glowing keeper, then click an enemy keeper — or the rival themself — to strike.
+    Both deal their ⚔ to each other. <b>GUARD</b> keepers must be attacked first.
+    <b>Shield</b> absorbs damage before your ♥ does.</p>
+    <p>Suits sing differently: <b style="color:#3fae8a">Jade</b> mends and shields,
+    <b style="color:#e4573d">Vermilion</b> burns, <b style="color:#7aa7e0">Indigo</b> draws and
+    freezes, <b style="color:#e8b84b">Gold</b> rings for extra Qi. Same-suit keepers standing
+    together gain <b>+1 ⚔ Harmony</b> each — a shore in one colour hits hard.</p>
+    <p>Reduce the rival to <b>0 ♥</b> to cross their bridge. Empty deck? The rain takes
+    1 ♥ more each turn — finish quickly.</p>
+  </div>
+  <div style="height:24px"></div>
+  <button class="bigbtn" id="howBack">Back</button>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="kicker" id="endKicker">The bridge is yours</div>
+  <h1 id="endTitle" style="font-size:64px">VICTORY</h1>
+  <div class="subtitle" id="endText"></div>
+  <div class="endstats">
+    <div><div class="num" id="stTurns">0</div><div class="cap">Turns</div></div>
+    <div><div class="num" id="stPlayed">0</div><div class="cap">Cards played</div></div>
+    <div><div class="num" id="stDealt">0</div><div class="cap">Damage dealt</div></div>
+    <div><div class="num" id="stLife">0</div><div class="cap">Heart-light left</div></div>
+  </div>
+  <button class="bigbtn" id="againBtn">Cross another bridge</button>
+  <div class="hint">or press <kbd>Enter</kbd></div>
+</div>
+
+<script>
+'use strict';
+/* ================= Mistbridge — an original card duel =================
+   Four suits (Jade / Vermilion / Indigo / Gold), 36 unique cards,
+   summon keepers to your shore, break Guard, spend Qi, win by heart-light. */
+
+// Seeded RNG so screenshot states and tests are reproducible.
+const params = new URLSearchParams(location.search);
+let seed = (parseInt(params.get('seed') || '7', 10) >>> 0) || 7;
+function rnd(){ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+const SUITS = {
+  jade:      { sym:'❧', name:'Jade',      c1:'#1d6b52', c2:'#3fae8a', glow:'#9fd8c9' },
+  vermilion: { sym:'✿', name:'Vermilion', c1:'#8f2a18', c2:'#e4573d', glow:'#ffb09d' },
+  indigo:    { sym:'≈', name:'Indigo',    c1:'#274a7d', c2:'#4a7fc9', glow:'#a9c8f2' },
+  gold:      { sym:'♔', name:'Gold',      c1:'#8a5f10', c2:'#e8b84b', glow:'#ffe1a0' },
+};
+// name, cost, atk, hp, keyword, text  — keyword: guard|swift|bloom|burn|draw|freeze|bell|pierce
+const CARDS = {
+  jade: [
+    ['Mossback Tortoise',1,1,4,'guard','Guard. Slow as the canal.'],
+    ['Tea-House Keeper',2,1,4,'bloom','Bloom: mend 3 ♥.'],
+    ['Bamboo Spearman',2,3,2,'','Tall, green, unbending.'],
+    ['Stone Arch Warden',3,2,6,'guard','Guard. The bridge holds.'],
+    ['Herb Gatherer',3,2,4,'bloom','Bloom: mend 3 ♥.'],
+    ['Jade Lion Pair',4,4,5,'guard','Guard. One watches each end.'],
+    ['Old Pine Hermit',5,3,8,'bloom','Bloom: mend 4 ♥.'],
+    ['Verdant Colossus',6,6,9,'guard','Guard. Roots through stone.'],
+    ['Spring Rain Dragon',8,7,9,'bloom','Bloom: mend 6 ♥.'],
+  ],
+  vermilion: [
+    ['Firecracker Imp',1,2,1,'swift','Swift. Bang, then gone.'],
+    ['Lantern Dancer',2,3,2,'swift','Swift. She spins through rain.'],
+    ['Chilli Vendor',2,2,3,'burn','Arrival: burn rival for 1.'],
+    ['Opera Spear-Diva',3,4,3,'swift','Swift. The aria ends in steel.'],
+    ['Kiln Keeper',3,3,4,'burn','Arrival: burn rival for 2.'],
+    ['Vermilion Phoenix',5,5,4,'swift','Swift. Ashes remember wings.'],
+    ['Dragon-Boat Crew',5,6,5,'','Twenty oars, one heartbeat.'],
+    ['Ember Warlord',6,7,6,'burn','Arrival: burn rival for 3.'],
+    ['Nine-Suns Archer',8,8,7,'burn','Arrival: burn rival for 4.'],
+  ],
+  indigo: [
+    ['Rain Painter',1,1,2,'draw','Arrival: draw a card.'],
+    ['Koi Herald',2,2,3,'draw','Arrival: draw a card.'],
+    ['Mist Fisher',2,2,2,'freeze','Arrival: freeze a keeper.'],
+    ['Umbrella Duelist',3,3,4,'freeze','Arrival: freeze a keeper.'],
+    ['River Cartographer',3,2,5,'draw','Arrival: draw a card.'],
+    ['Moonlit Ferryman',4,4,5,'freeze','Arrival: freeze a keeper.'],
+    ['Tide Caller',5,4,6,'draw','Arrival: draw two cards.'],
+    ['Indigo Leviathan',7,7,8,'freeze','Arrival: freeze a keeper.'],
+    ['The Drowned Poet',8,6,9,'draw','Arrival: draw two cards.'],
+  ],
+  gold: [
+    ['Bell Ringer',1,1,2,'bell','Arrival: gain 1 Qi.'],
+    ['Coin Diver',2,2,2,'bell','Arrival: gain 1 Qi.'],
+    ['Gilded Abacus',2,1,4,'guard','Guard. Every debt counted.'],
+    ['Temple Acolyte',3,3,4,'bell','Arrival: gain 1 Qi.'],
+    ['Golden Koi',4,4,4,'bell','Arrival: gain 2 Qi.'],
+    ['Bell-Tower Guard',4,3,7,'guard','Guard. He hears everything.'],
+    ['Merchant Prince',5,5,6,'bell','Arrival: gain 2 Qi.'],
+    ['Sun Dial Sage',6,5,8,'bell','Arrival: gain 2 Qi.'],
+    ['Emperor of Bells',8,8,9,'guard','Guard. The city kneels.'],
+  ],
+};
+const RIVALS = [
+  { id:'ferryman', face:'⛵', name:'The Ferryman', role:'Keeper of the First Bridge', life:18,
+    diff:'A gentle crossing', desc:'An old boatman who duels for tea money. A kind first bridge.',
+    deckBias:['jade','indigo'], skill:0.35 },
+  { id:'poet', face:'🖌️', name:'The Rain Poet', role:'Keeper of the Fifth Bridge', life:22,
+    diff:'A true duel', desc:'She writes verses on wet stone and strikes between the lines.',
+    deckBias:['indigo','vermilion'], skill:0.65 },
+  { id:'magistrate', face:'⚖️', name:'The Magistrate', role:'Keeper of the Ninth Bridge', life:26,
+    diff:'The last bridge', desc:'Law, gold and nine bells. Nobody crosses unpaid — or unbloodied.',
+    deckBias:['gold','vermilion'], skill:0.95 },
+];
+const BRIDGES = ['First Bridge · Ferry Steps','Second Bridge · Tea Smoke','Third Bridge · Koi Market',
+  'Fourth Bridge · Bamboo Shade','Fifth Bridge · Rain Verses','Sixth Bridge · Kiln Glow',
+  'Seventh Bridge · Bell Tower','Eighth Bridge · Moon Gate','Ninth Bridge · The Magistrate'];
+
+let uid = 1;
+function makeCard(suit, idx){
+  const [name, cost, atk, hp, kw, text] = CARDS[suit][idx];
+  return { uid: uid++, suit, idx, name, cost, atk, hp, maxHp: hp, kw, text, frozen:false, ready:false };
+}
+function buildDeck(bias){
+  const deck = [];
+  for (const suit of Object.keys(CARDS))
+    for (let i = 0; i < 9; i++) deck.push(makeCard(suit, i));
+  // Bias: duplicate a few favoured-suit cards, trim the rest back to 36.
+  if (bias) for (const suit of bias) for (let i = 0; i < 4; i++) deck.push(makeCard(suit, i * 2));
+  shuffle(deck);
+  return deck.slice(0, 36);
+}
+
+/* ---------------- state ---------------- */
+let G = null;
+function newSide(life){ return { life, shield:0, qi:0, qiMax:0, deck:[], hand:[], board:[], fatigue:0 }; }
+function startGame(rival){
+  G = { rival, turn:0, over:false, busy:false, selected:null, attacker:null,
+        stats:{ turns:0, played:0, dealt:0 },
+        player:newSide(20), enemy:newSide(rival.life) };
+  G.player.deck = buildDeck(null);
+  G.enemy.deck = buildDeck(rival.deckBias);
+  for (let i = 0; i < 4; i++){ draw(G.player, true); draw(G.enemy, true); }
+  document.getElementById('titleScreen').classList.add('hidden');
+  document.getElementById('endScreen').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('enemyFace').textContent = rival.face;
+  document.getElementById('enemyName').textContent = rival.name;
+  document.getElementById('enemyRole').textContent = rival.role;
+  document.getElementById('bridgeName').textContent = '✦ ' +
+    (rival.id === 'ferryman' ? BRIDGES[0] : rival.id === 'poet' ? BRIDGES[4] : BRIDGES[8]) + ' ✦';
+  log(`${rival.name} bars the bridge. “No lantern crosses for free.”`);
+  beginTurn('player');
+}
+function draw(side, silent){
+  if (side.deck.length === 0){
+    side.fatigue++; hurtHero(side, side.fatigue, 'The rain takes its toll');
+    return null;
+  }
+  const c = side.deck.pop();
+  if (side.hand.length < 8) side.hand.push(c);
+  else if (!silent) log(`A card slips into the canal, unseen.`);
+  return c;
+}
+function harmony(side, card){
+  return side.board.some(o => o !== card && o.suit === card.suit) ? 1 : 0;
+}
+function effAtk(side, card){ return card.atk + harmony(side, card); }
+
+/* ---------------- sound (synth, no files) ---------------- */
+let audio = null, soundOn = true;
+function tone(freq, dur, type, gain, slideTo){
+  if (!soundOn) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, audio.currentTime + dur);
+    g.gain.setValueAtTime(gain || 0.08, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + dur);
+  } catch (e) { /* silent */ }
+}
+const sfx = {
+  play(){ tone(523, .18, 'triangle', .07); setTimeout(() => tone(784, .22, 'triangle', .06), 70); },
+  hit(){ tone(160, .16, 'square', .05, 70); },
+  hurt(){ tone(220, .25, 'sawtooth', .045, 110); },
+  bell(){ tone(1180, .5, 'sine', .06); tone(1770, .35, 'sine', .03); },
+  heal(){ tone(660, .3, 'sine', .05, 990); },
+  draw(){ tone(880, .1, 'triangle', .04, 1320); },
+  win(){ [523,659,784,1046].forEach((f,i) => setTimeout(() => tone(f, .45, 'triangle', .08), i * 160)); },
+  lose(){ [392,330,262,196].forEach((f,i) => setTimeout(() => tone(f, .5, 'triangle', .07), i * 200)); },
+};
+
+/* ---------------- rendering ---------------- */
+const $ = id => document.getElementById(id);
+function log(msg){ $('log').textContent = msg; }
+function cardArt(card){
+  // Procedural ink-wash art per suit: gradient sky, moon, bridge arc, motif glyph.
+  const s = SUITS[card.suit];
+  const moonX = 22 + (card.idx * 13) % 60, hill = 58 + (card.idx * 7) % 22;
+  return `<svg class="art" viewBox="0 0 118 158" preserveAspectRatio="none">
+    <defs><linearGradient id="g${card.uid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${s.c2}"/><stop offset=".55" stop-color="${s.c1}"/>
+      <stop offset="1" stop-color="#0b1e29"/></linearGradient></defs>
+    <rect width="118" height="158" fill="url(#g${card.uid})"/>
+    <circle cx="${moonX}" cy="34" r="15" fill="#fff3d0" opacity=".92"/>
+    <circle cx="${moonX}" cy="34" r="22" fill="#fff3d0" opacity=".18"/>
+    <path d="M0 ${hill + 34} Q 30 ${hill} 59 ${hill + 30} T 118 ${hill + 26} V158 H0 Z" fill="#0d2733" opacity=".85"/>
+    <path d="M6 104 Q 59 66 112 104" stroke="#f3ead8" stroke-width="3.5" fill="none" opacity=".9"/>
+    <path d="M20 96 V112 M40 86 V112 M59 82 V112 M78 86 V112 M98 96 V112" stroke="#f3ead8" stroke-width="2" opacity=".55"/>
+    <path d="M0 118 Q 20 112 40 118 T 80 118 T 118 118" stroke="${s.glow}" stroke-width="2" fill="none" opacity=".8"/>
+    <text x="59" y="66" text-anchor="middle" font-size="34" fill="${s.glow}" opacity=".95">${s.sym}</text>
+  </svg>`;
+}
+function cardEl(card, opts){
+  opts = opts || {};
+  const el = document.createElement('div');
+  el.className = 'card' + (card.kw === 'guard' ? ' guard' : '');
+  el.dataset.uid = card.uid;
+  const atk = opts.side ? effAtk(opts.side, card) : card.atk;
+  el.innerHTML = `${cardArt(card)}<div class="veil"></div>
+    <div class="cost"><span>${card.cost}</span></div>
+    <div class="suit" style="color:${SUITS[card.suit].glow}">${SUITS[card.suit].sym}</div>
+    <div class="cname">${card.name}</div>
+    <div class="ctext">${card.text}${card.frozen ? ' ❄ Frozen.' : ''}</div>
+    <div class="stats"><span class="atk">⚔ ${atk}</span>
+    <span class="hp${card.hp < card.maxHp ? ' hurt' : ''}">♥ ${card.hp}</span></div>`;
+  if (opts.key) el.innerHTML += `<div class="key">${opts.key}</div>`;
+  return el;
+}
+function qiPips(el, side, label){
+  el.innerHTML = `<span class="lbl">${label}</span>` +
+    Array.from({length: Math.max(side.qiMax, 1)}, (_, i) =>
+      `<div class="pip${i < side.qi ? ' on' : ''}"></div>`).join('') +
+    `<span class="deckinfo">${side.qi}/${side.qiMax}</span>`;
+}
+function render(){
+  if (!G) return;
+  const P = G.player, E = G.enemy;
+  $('playerLife').textContent = Math.max(P.life, 0);
+  $('enemyLife').textContent = Math.max(E.life, 0);
+  $('playerShield').textContent = P.shield ? `🛡 ${P.shield}` : '';
+  $('enemyShield').textContent = E.shield ? `🛡 ${E.shield}` : '';
+  qiPips($('playerQi'), P, 'Qi'); qiPips($('enemyQi'), E, 'Qi');
+  $('playerDeck').textContent = `🂠 deck ${P.deck.length} · hand ${P.hand.length}`;
+  $('enemyDeck').textContent = `🂠 deck ${E.deck.length}`;
+  $('enemyHand').innerHTML = E.hand.map(() => '<div class="cardback">✦</div>').join('');
+  $('turnBanner').textContent = G.over ? '' :
+    (G.turn % 2 === 1 ? `Turn ${Math.ceil(G.turn / 2)} — your move` : `${G.rival.name} is thinking…`);
+  $('endTurn').disabled = G.over || G.busy || G.turn % 2 === 0;
+
+  const renderRow = (el, side, mine) => {
+    el.innerHTML = '';
+    for (const card of side.board){
+      const c = cardEl(card, { side });
+      if (mine && G.turn % 2 === 1 && !G.busy && card.ready && !card.frozen) c.classList.add('ready');
+      if (mine && !card.ready) c.classList.add('sleeping');
+      if (G.attacker === card) c.classList.add('selected');
+      if (!mine && G.attacker && legalTarget(card)) c.classList.add('targetable');
+      c.onclick = () => onBoardClick(card, mine);
+      el.appendChild(c);
+    }
+    for (let i = side.board.length; i < 4; i++){
+      const s = document.createElement('div'); s.className = 'slot'; s.textContent = '✦'; el.appendChild(s);
+    }
+  };
+  renderRow($('enemyRow'), E, false);
+  renderRow($('playerRow'), P, true);
+  $('enemyHero').classList.toggle('targetable-hero', !!(G.attacker && legalHeroTarget()));
+  $('enemyHero').onclick = () => { if (G.attacker && legalHeroTarget()) attack(G.attacker, null); };
+
+  const hand = $('hand'); hand.innerHTML = '';
+  P.hand.forEach((card, i) => {
+    const c = cardEl(card, { key: i + 1 });
+    if (card.cost > P.qi || P.board.length >= 4) c.classList.add('unaffordable');
+    if (G.selected === card) c.classList.add('selected');
+    c.onclick = () => onHandClick(card, c);
+    hand.appendChild(c);
+  });
+}
+function floatNum(anchorEl, text, color){
+  if (!anchorEl) return;
+  const r = anchorEl.getBoundingClientRect();
+  const d = document.createElement('div');
+  d.className = 'floatnum'; d.textContent = text; d.style.color = color;
+  d.style.left = (r.left + r.width / 2 - 16) + 'px'; d.style.top = (r.top + 8) + 'px';
+  document.body.appendChild(d); setTimeout(() => d.remove(), 1200);
+}
+function elOf(card){ return document.querySelector(`.card[data-uid="${card.uid}"]`); }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------------- rules ---------------- */
+function legalTarget(card){
+  const guards = G.enemy.board.filter(c => c.kw === 'guard');
+  return guards.length === 0 || card.kw === 'guard';
+}
+function legalHeroTarget(){ return G.enemy.board.every(c => c.kw !== 'guard'); }
+
+function hurtHero(side, amount, why){
+  if (amount <= 0 || G.over) return;
+  const absorbed = Math.min(side.shield, amount);
+  side.shield -= absorbed; side.life -= (amount - absorbed);
+  if (side === G.enemy) G.stats.dealt += amount;
+  const anchor = side === G.enemy ? $('enemyHero') : document.querySelector('.bar.bottom .who');
+  floatNum(anchor, `-${amount} ♥`, side === G.enemy ? '#ffd27a' : '#ff8f7a');
+  sfx.hurt();
+  if (why) log(`${why}: ${amount} damage${absorbed ? ` (${absorbed} shielded)` : ''}.`);
+  checkEnd();
+}
+function healHero(side, amount){
+  side.life = Math.min(30, side.life + amount); sfx.heal();
+  floatNum(side === G.enemy ? $('enemyHero') : document.querySelector('.bar.bottom .who'),
+    `+${amount} ♥`, '#9fd8c9');
+}
+function checkEnd(){
+  if (G.over) return;
+  if (G.enemy.life <= 0) endGame(true);
+  else if (G.player.life <= 0) endGame(false);
+}
+function endGame(won){
+  G.over = true; render();
+  won ? sfx.win() : sfx.lose();
+  $('endKicker').textContent = won ? 'The bridge is yours' : 'The rain closes over you';
+  $('endTitle').innerHTML = won ? 'VICTORY' : 'DEFEAT';
+  $('endTitle').style.color = won ? '#fff6df' : '#a9c8f2';
+  $('endText').textContent = won
+    ? `${G.rival.name} bows and steps aside. Your lantern crosses ${G.rival.role.replace('Keeper of ', '')} — one bridge nearer home.`
+    : `${G.rival.name} lowers their lantern. “Come back when the rain is kinder.” Your heart-light gutters… this time.`;
+  $('stTurns').textContent = Math.ceil(G.turn / 2);
+  $('stPlayed').textContent = G.stats.played;
+  $('stDealt').textContent = G.stats.dealt;
+  $('stLife').textContent = Math.max(G.player.life, 0);
+  setTimeout(() => { $('app').classList.add('hidden'); $('endScreen').classList.remove('hidden'); },
+    params.get('shot') ? 0 : 900);
+}
+
+function onArrival(side, foe, card){
+  const mine = side === G.player;
+  const who = mine ? 'Your' : `${G.rival.name}'s`;
+  switch (card.kw){
+    case 'bloom': {
+      const amt = card.cost >= 8 ? 6 : card.cost >= 5 ? 4 : 3;
+      healHero(side, amt); log(`${who} ${card.name} blooms — ${amt} ♥ mended.`); break; }
+    case 'burn': {
+      const amt = card.cost >= 8 ? 4 : card.cost >= 6 ? 3 : card.cost >= 3 ? 2 : 1;
+      log(`${who} ${card.name} arrives in a shower of sparks!`);
+      hurtHero(foe, amt, 'Sparks'); break; }
+    case 'draw': {
+      const n = card.cost >= 5 ? 2 : 1;
+      for (let i = 0; i < n; i++) draw(side);
+      sfx.draw(); log(`${who} ${card.name} reads the rain — draw ${n}.`); break; }
+    case 'freeze': {
+      const ready = foe.board.filter(c => c.ready && !c.frozen);
+      const pool = ready.length ? ready : foe.board.filter(c => !c.frozen);
+      if (pool.length){
+        const t = pool[Math.floor(rnd() * pool.length)];
+        t.frozen = true; t.ready = false;
+        log(`${who} ${card.name} freezes ${t.name} in canal ice ❄.`);
+      } else log(`${who} ${card.name} arrives; the cold finds no one.`);
+      break; }
+    case 'bell': {
+      const amt = card.cost >= 4 ? 2 : 1;
+      side.qi = Math.min(10, side.qi + amt); sfx.bell();
+      log(`${who} ${card.name} rings — +${amt} Qi.`); break; }
+    case 'guard': log(`${who} ${card.name} takes the bridge. GUARD.`); break;
+    case 'swift': log(`${who} ${card.name} darts in, ready to strike!`); break;
+    default: log(`${who} ${card.name} joins the shore.`);
+  }
+  if (card.suit === 'jade' && card.kw === 'guard') side.shield += 2;
+}
+function playCard(side, foe, card){
+  side.qi -= card.cost;
+  side.hand = side.hand.filter(c => c !== card);
+  card.ready = card.kw === 'swift';
+  side.board.push(card);
+  if (side === G.player) G.stats.played++;
+  sfx.play(); render();
+  onArrival(side, foe, card);
+  render(); checkEnd();
+}
+async function attack(attacker, defenderCard){
+  if (G.busy || G.over) return;
+  const mine = G.player.board.includes(attacker);
+  const atkSide = mine ? G.player : G.enemy, defSide = mine ? G.enemy : G.player;
+  attacker.ready = false;
+  if (mine) G.attacker = null;
+  const dmg = effAtk(atkSide, attacker);
+  const aEl = elOf(attacker);
+  if (defenderCard){
+    const dEl = elOf(defenderCard);
+    if (aEl) aEl.style.transform = `translateY(${mine ? -34 : 34}px) scale(1.08)`;
+    sfx.hit(); await wait(240);
+    defenderCard.hp -= dmg; attacker.hp -= effAtk(defSide, defenderCard);
+    if (dEl){ dEl.classList.add('hit'); floatNum(dEl, `-${dmg}`, '#ffd27a'); }
+    if (aEl) floatNum(aEl, `-${effAtk(defSide, defenderCard)}`, '#ff8f7a');
+    log(`${attacker.name} strikes ${defenderCard.name} for ${dmg}` +
+        (harmony(atkSide, attacker) ? ' (Harmony +1)' : '') + '.');
+    render(); await wait(420);
+    sweepDead();
+  } else {
+    if (aEl) aEl.style.transform = `translateY(${mine ? -44 : 44}px) scale(1.1)`;
+    sfx.hit(); await wait(240);
+    log(`${attacker.name} lunges across the bridge for ${dmg}!`);
+    hurtHero(defSide, dmg, attacker.name);
+    render(); await wait(420);
+  }
+  render(); checkEnd();
+}
+function sweepDead(){
+  for (const side of [G.player, G.enemy]){
+    const dead = side.board.filter(c => c.hp <= 0);
+    for (const c of dead){
+      const el = elOf(c); if (el) el.classList.add('dying');
+      log(`${c.name} dissolves into mist.`);
+    }
+    if (dead.length) side.board = side.board.filter(c => c.hp > 0);
+  }
+  render();
+}
+
+/* ---------------- player input ---------------- */
+function onHandClick(card, el){
+  if (G.busy || G.over || G.turn % 2 === 0) return;
+  if (G.selected === card){ // second click: play it
+    if (card.cost > G.player.qi){ el.classList.add('shake'); log('Not enough Qi — the lantern dims.'); return; }
+    if (G.player.board.length >= 4){ el.classList.add('shake'); log('Your shore is full (4 keepers).'); return; }
+    G.selected = null; playCard(G.player, G.enemy, card); return;
+  }
+  G.selected = card; G.attacker = null;
+  log(`${card.name} — ${card.cost} Qi, ⚔ ${card.atk} ♥ ${card.hp}. Click again to summon.`);
+  render();
+}
+function onBoardClick(card, mine){
+  if (G.busy || G.over || G.turn % 2 === 0) return;
+  if (mine){
+    if (card.frozen){ log(`${card.name} is frozen ❄.`); return; }
+    if (!card.ready){ log(`${card.name} is still waking. It strikes next turn.`); return; }
+    G.attacker = G.attacker === card ? null : card; G.selected = null;
+    if (G.attacker) log(`${card.name} readies ⚔ ${effAtk(G.player, card)}. Choose a target` +
+      (legalHeroTarget() ? ' — or the rival themself.' : ' — a GUARD bars the way.'));
+    render();
+  } else if (G.attacker){
+    if (!legalTarget(card)){ log('A GUARD keeper bars the bridge — strike them first!'); return; }
+    attack(G.attacker, card);
+  }
+}
+function beginTurn(who){
+  G.turn++;
+  const side = who === 'player' ? G.player : G.enemy;
+  side.qiMax = Math.min(8, side.qiMax + 1);
+  side.qi = side.qiMax;
+  for (const c of side.board){ if (c.frozen){ c.frozen = false; c.ready = false; } else c.ready = true; }
+  draw(side);
+  if (who === 'player'){ G.stats.turns++; log('Your move. The rain drums on the tiles.'); }
+  render(); checkEnd();
+}
+async function endPlayerTurn(){
+  if (G.busy || G.over || G.turn % 2 === 0) return;
+  G.selected = null; G.attacker = null; G.busy = true;
+  beginTurn('enemy');
+  await wait(750);
+  await aiTurn();
+  G.busy = false;
+  if (!G.over) beginTurn('player');
+  render();
+}
+
+/* ---------------- rival AI ---------------- */
+async function aiTurn(){
+  const E = G.enemy, P = G.player, skill = G.rival.skill;
+  // Play cards: best value first; skilled rivals favour same-suit Harmony and answers.
+  let guard = 0;
+  while (!G.over && guard++ < 8){
+    const playable = E.hand.filter(c => c.cost <= E.qi && E.board.length < 4);
+    if (!playable.length) break;
+    playable.sort((a, b) => {
+      const val = c => c.cost + c.atk * 0.6 + c.hp * 0.4 +
+        skill * (E.board.some(o => o.suit === c.suit) ? 2.2 : 0) +
+        skill * (c.kw === 'guard' && P.board.some(o => o.ready) ? 1.6 : 0) +
+        (1 - skill) * rnd() * 3;
+      return val(b) - val(a);
+    });
+    playCard(E, P, playable[0]);
+    await wait(620);
+  }
+  // Attack with every ready keeper.
+  for (const card of [...E.board]){
+    if (G.over) return;
+    if (!E.board.includes(card) || !card.ready || card.frozen) continue;
+    const guards = P.board.filter(c => c.kw === 'guard');
+    const pool = guards.length ? guards : P.board;
+    let target = null; // null = hero
+    if (pool.length){
+      const dmg = effAtk(E, card);
+      const killable = pool.filter(c => c.hp <= dmg);
+      const favourable = killable.filter(c => effAtk(P, c) < card.hp || skill > 0.8);
+      if (guards.length) target = (favourable[0] || killable[0] || pool.slice().sort((a,b) => a.hp - b.hp)[0]);
+      else if (favourable.length && rnd() < skill + 0.25)
+        target = favourable.sort((a, b) => effAtk(P, b) - effAtk(P, a))[0];
+      else if (P.life <= dmg) target = null;               // lethal: go face
+      else if (rnd() > skill) target = pool[Math.floor(rnd() * pool.length)]; // sloppy rivals brawl
+    }
+    await attack(card, target);
+    await wait(300);
+  }
+  if (!G.over) log(`${G.rival.name} folds their hands. Your move.`);
+}
+
+/* ---------------- scenery: rain + canal skyline ---------------- */
+function drawScene(){
+  const cv = $('scene'), ctx = cv.getContext('2d');
+  cv.width = innerWidth; cv.height = innerHeight;
+  const sky = ctx.createLinearGradient(0, 0, 0, cv.height);
+  sky.addColorStop(0, '#122c3d'); sky.addColorStop(.55, '#1b4256'); sky.addColorStop(1, '#0a1f2b');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, cv.width, cv.height);
+  // moon + halo
+  const mx = cv.width * 0.82, my = cv.height * 0.16;
+  const halo = ctx.createRadialGradient(mx, my, 10, mx, my, 150);
+  halo.addColorStop(0, 'rgba(255,243,208,.55)'); halo.addColorStop(1, 'rgba(255,243,208,0)');
+  ctx.fillStyle = halo; ctx.fillRect(mx - 160, my - 160, 320, 320);
+  ctx.fillStyle = '#fff3d0'; ctx.beginPath(); ctx.arc(mx, my, 34, 0, 7); ctx.fill();
+  // rooftops silhouette with lit windows
+  let x = -20; const base = cv.height * 0.62;
+  ctx.fillStyle = '#0d2433';
+  while (x < cv.width + 40){
+    const w = 90 + ((x * 37) % 70 + 70) % 70, h = 60 + ((x * 53) % 90 + 90) % 90;
+    ctx.fillRect(x, base - h, w, h + cv.height * 0.4);
+    ctx.beginPath(); // upturned eaves
+    ctx.moveTo(x - 12, base - h + 6); ctx.quadraticCurveTo(x + w / 2, base - h - 26, x + w + 12, base - h + 6);
+    ctx.quadraticCurveTo(x + w / 2, base - h + 12, x - 12, base - h + 6); ctx.fill();
+    ctx.fillStyle = 'rgba(255,196,92,.85)';
+    for (let wy = base - h + 18; wy < base - 14; wy += 26)
+      for (let wx = x + 12; wx < x + w - 14; wx += 24)
+        if (((wx * 31 + wy * 17) % 5) < 2) ctx.fillRect(wx, wy, 9, 12);
+    ctx.fillStyle = '#0d2433'; x += w + 14;
+  }
+  // canal + lantern reflections
+  const water = ctx.createLinearGradient(0, base, 0, cv.height);
+  water.addColorStop(0, 'rgba(23,58,74,.0)'); water.addColorStop(1, 'rgba(6,20,28,.92)');
+  ctx.fillStyle = water; ctx.fillRect(0, base, cv.width, cv.height - base);
+  for (let i = 0; i < 46; i++){
+    const lx = (i * 173) % cv.width, ly = base + 16 + (i * 61) % (cv.height - base - 30);
+    ctx.fillStyle = i % 3 ? 'rgba(255,170,80,.20)' : 'rgba(159,216,201,.18)';
+    ctx.fillRect(lx, ly, 26 + (i % 4) * 9, 2.4);
+  }
+  // stone bridge arc across the middle distance
+  ctx.strokeStyle = 'rgba(214,226,228,.5)'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(cv.width * 0.08, base + 6);
+  ctx.quadraticCurveTo(cv.width * 0.5, base - cv.height * 0.17, cv.width * 0.92, base + 6); ctx.stroke();
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 10; i++){
+    const t = i / 10, bx = (1-t)*(1-t)*cv.width*0.08 + 2*(1-t)*t*cv.width*0.5 + t*t*cv.width*0.92;
+    const by = (1-t)*(1-t)*(base+6) + 2*(1-t)*t*(base-cv.height*0.17) + t*t*(base+6);
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by + 26); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,170,80,.95)';
+    ctx.beginPath(); ctx.arc(bx, by - 9, 4.5, 0, 7); ctx.fill();
+  }
+}
+const drops = Array.from({length: 130}, () => ({ x: Math.random(), y: Math.random(), s: .35 + Math.random() * .8 }));
+function rainLoop(){
+  const cv = $('rain'), ctx = cv.getContext('2d');
+  if (cv.width !== innerWidth){ cv.width = innerWidth; cv.height = innerHeight; drawScene(); }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = 'rgba(190,220,235,.34)'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (const d of drops){
+    const x = d.x * cv.width, y = d.y * cv.height;
+    ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 15 * d.s);
+    d.y += 0.011 * d.s; d.x -= 0.0009;
+    if (d.y > 1){ d.y = -0.02; d.x = Math.random(); }
+  }
+  ctx.stroke();
+  requestAnimationFrame(rainLoop);
+}
+
+/* ---------------- wiring ---------------- */
+const rivalsEl = $('rivals');
+for (const r of RIVALS){
+  const b = document.createElement('button');
+  b.className = 'rival';
+  b.innerHTML = `<div class="face">${r.face}</div><div class="rname">${r.name}</div>
+    <div class="rdesc">${r.desc}</div><div class="rdiff">${r.diff} · ♥ ${r.life}</div>`;
+  b.onclick = () => startGame(r);
+  rivalsEl.appendChild(b);
+}
+$('howBtn').onclick = () => { $('titleScreen').classList.add('hidden'); $('howScreen').classList.remove('hidden'); };
+$('howBack').onclick = () => { $('howScreen').classList.add('hidden'); $('titleScreen').classList.remove('hidden'); };
+$('endTurn').onclick = endPlayerTurn;
+$('menuBtn').onclick = () => { $('app').classList.add('hidden'); $('endScreen').classList.add('hidden');
+  $('titleScreen').classList.remove('hidden'); G = null; };
+$('againBtn').onclick = () => { $('endScreen').classList.add('hidden'); $('titleScreen').classList.remove('hidden'); };
+$('soundBtn').onclick = e => { soundOn = !soundOn; e.target.textContent = soundOn ? '♪ Sound' : '♪ Muted'; };
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && G){ G.selected = null; G.attacker = null; render(); }
+  else if (e.key === 'Enter'){
+    if (!$('endScreen').classList.contains('hidden')) $('againBtn').click();
+    else if (G) endPlayerTurn();
+  } else if (/^[1-8]$/.test(e.key) && G && G.turn % 2 === 1 && !G.busy){
+    const card = G.player.hand[+e.key - 1];
+    if (card) onHandClick(card, elOf(card) || document.body);
+  }
+});
+addEventListener('resize', drawScene);
+drawScene(); rainLoop();
+
+/* Screenshot / self-test states: ?shot=title|play|win|lose&seed=N, ?autotest=1 */
+(function shotState(){
+  const shot = params.get('shot');
+  if (params.get('autotest')){
+    startGame(RIVALS[1]);
+    let guard = 0;
+    const step = () => {
+      if (G.over || guard++ > 300){
+        document.title = 'AUTOTEST ' + (G.over ? (G.enemy.life <= 0 ? 'WIN' : 'LOSE') : 'UNFINISHED') +
+          ` turns=${Math.ceil(G.turn / 2)} plife=${G.player.life} elife=${G.enemy.life}`;
+        return;
+      }
+      if (G.busy){ setTimeout(step, 60); return; }
+      // greedy bot: play affordable cards, attack face or guards
+      const P = G.player;
+      const playable = P.hand.filter(c => c.cost <= P.qi && P.board.length < 4)
+        .sort((a, b) => b.cost - a.cost)[0];
+      if (playable){ playCard(P, G.enemy, playable); setTimeout(step, 10); return; }
+      const ready = P.board.find(c => c.ready && !c.frozen);
+      if (ready){
+        const g = G.enemy.board.find(c => c.kw === 'guard');
+        attack(ready, g || null).then(() => setTimeout(step, 10));
+        return;
+      }
+      endPlayerTurn().then(() => setTimeout(step, 10));
+    };
+    step();
+    return;
+  }
+  if (!shot || shot === 'title') return;
+  startGame(RIVALS[1]);
+  const P = G.player, E = G.enemy;
+  // Compose a rich mid-duel tableau from real cards.
+  P.qiMax = P.qi = 6; E.qiMax = E.qi = 5; G.turn = 7;
+  P.board = [makeCard('jade', 5), makeCard('jade', 3), makeCard('vermilion', 3)];
+  E.board = [makeCard('gold', 5), makeCard('indigo', 5), makeCard('vermilion', 5)];
+  P.board.forEach(c => c.ready = true);
+  E.board[1].hp = 3; P.board[2].hp = 2;
+  P.hand = [makeCard('vermilion', 7), makeCard('indigo', 4), makeCard('gold', 4),
+            makeCard('jade', 6), makeCard('vermilion', 1)];
+  P.life = 14; P.shield = 2; E.life = 11;
+  G.stats = { turns: 4, played: 9, dealt: 17 };
+  log('The Rain Poet smiles behind her umbrella. Your move, Lantern-Bearer.');
+  render();
+  if (shot === 'win'){ E.life = 0; endGame(true); }
+  if (shot === 'lose'){ P.life = 0; endGame(false); }
+})();
+</script>
+</body>
+</html>
