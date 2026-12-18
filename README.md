@@ -1,3 +1,9 @@
+[![make.fun](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000)
+[![rank](https://make.fun/badge/best-card-game-20261218-0000/JayZhu02/makefun-mistbridge-card-game/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000)
+[![reward](https://make.fun/badge/best-card-game-20261218-0000/JayZhu02/makefun-mistbridge-card-game/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000)
+
+Entry for the make.fun bounty: https://make.fun/bounty/best-card-game-20261218-0000
+
 # Mistbridge — Duel of the Nine Bridges
 
 An original card duel on the rain-slick canals of a bridge city. Nine stone bridges,
